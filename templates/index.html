@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AccessPath - Campus Accessibility Recommendations</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AccessPath</h1>
+            <p>Find study spaces, routes, and dining halls that actually work for you.</p>
+        </header>
+        <form id="recommend-form">
+            <fieldset>
+                <legend>Your Access Needs</legend>
+                <div class="checkbox-group">
+                    <label><input type="checkbox" name="needs" value="wheelchair_ramp"> Wheelchair Ramp</label>
+                    <label><input type="checkbox" name="needs" value="quiet_zone"> Quiet Zone</label>
+                    <label><input type="checkbox" name="needs" value="accessible_bathroom"> Accessible Bathroom</label>
+                    <label><input type="checkbox" name="needs" value="good_lighting"> Good Lighting</label>
+                    <label><input type="checkbox" name="needs" value="seating"> Seating</label>
+                    <label><input type="checkbox" name="needs" value="elevator"> Elevator</label>
+                    <label><input type="checkbox" name="needs" value="automatic_doors"> Automatic Doors</label>
+                    <label><input type="checkbox" name="needs" value="tactile"> Tactile Indicators</label>
+                </div>
+                <div class="text-input">
+                    <label for="text_input">Describe any other needs (optional):</label>
+                    <input type="text" id="text_input" name="text_input" placeholder="e.g., low sensory stimulation, wide hallways">
+                </div>
+            </fieldset>
+            <button type="submit" id="recommend-btn">Recommend</button>
+        </form>
+        <div id="results">
+            <!-- Recommendations will appear here -->
+        </div>
+        <div id="loading" style="display:none;">Loading recommendations...</div>
+    </div>
+    <script>
+        document.getElementById('recommend-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+            const resultsDiv = document.getElementById('results');
+            const loadingDiv = document.getElementById('loading');
+            loadingDiv.style.display = 'block';
+            resultsDiv.innerHTML = '';
+            try {
+                const response = await fetch('/recommend', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                if (data.error) {
+                    resultsDiv.innerHTML = `<p class="error">${data.error}</p>`;
+                } else if (data.recommendations.length === 0) {
+                    resultsDiv.innerHTML = '<p>No recommendations found. Try different needs.</p>';
+                } else {
+                    let html = '<h2>Recommended For You</h2><div class="cards">';
+                    data.recommendations.forEach(item => {
+                        html += `
+                            <div class="card" data-id="${item.id}">
+                                <h3>${item.name}</h3>
+                                <p>${item.description}</p>
+                                <p class="explanation">${item.explanation}</p>
+                                <div class="feedback">
+                                    <button class="thumbs-up" data-vote="1">👍</button>
+                                    <button class="thumbs-down" data-vote="-1">👎</button>
+                                    <span class="score-badge">${item.score.toFixed(2)}</span>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    resultsDiv.innerHTML = html;
+                    // Attach feedback handlers
+                    document.querySelectorAll('.thumbs-up, .thumbs-down').forEach(btn => {
+                        btn.addEventListener('click', async function() {
+                            const card = this.closest('.card');
+                            const itemId = card.dataset.id;
+                            const vote = parseInt(this.dataset.vote);
+                            const feedbackRes = await fetch('/feedback', {
+                                method: 'POST',
+                                headers: {'Content-Type': 'application/json'},
+                                body: JSON.stringify({item_id: itemId, vote: vote})
+                            });
+                            const feedbackData = await feedbackRes.json();
+                            if (feedbackData.success) {
+                                const badge = card.querySelector('.score-badge');
+                                badge.textContent = feedbackData.new_score.toFixed(2);
+                                this.disabled = true;
+                                this.style.opacity = '0.5';
+                            } else {
+                                alert(feedbackData.error);
+                            }
+                        });
+                    });
+                }
+            } catch (err) {
+                resultsDiv.innerHTML = '<p class="error">An error occurred. Please try again.</p>';
+            } finally {
+                loadingDiv.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
+<!-- nudge -->
